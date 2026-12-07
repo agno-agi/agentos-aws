@@ -25,8 +25,7 @@
 #    definition: 2 vCPU / 4 GB (family parity; the Express default is a
 #    much smaller 0.25 vCPU / 512 MiB).
 #
-#    Generates MCP_CONNECT_SECRET (chat-app OAuth) into the env file when
-#    missing, and pauses for JWT_VERIFICATION_KEY/JWT_JWKS_FILE when
+#    Pauses for JWT_VERIFICATION_KEY/JWT_JWKS_FILE when
 #    production auth would otherwise prevent the first deploy from serving.
 #
 #    Overrides: AWS_REGION (default: us-east-1)
@@ -405,6 +404,20 @@ if [[ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]]; then
     ARN="$(put_secret agentos/claude-code-oauth-token "$CLAUDE_CODE_OAUTH_TOKEN")"
     EXTRA_SECRETS="${EXTRA_SECRETS}, { \"name\": \"CLAUDE_CODE_OAUTH_TOKEN\", \"valueFrom\": \"${ARN}\" }"
 fi
+if [[ -n "$CLAUDE_1_OAUTH_TOKEN" ]]; then
+    ARN="$(put_secret agentos/claude-1-oauth-token "$CLAUDE_1_OAUTH_TOKEN")"
+    EXTRA_SECRETS="${EXTRA_SECRETS}, { \"name\": \"CLAUDE_1_OAUTH_TOKEN\", \"valueFrom\": \"${ARN}\" }"
+fi
+
+if [[ -n "$CODEX_1_AUTH_JSON" ]]; then
+    ARN="$(put_secret agentos/codex-1-auth-json "$CODEX_1_AUTH_JSON")"
+    EXTRA_SECRETS="${EXTRA_SECRETS}, { \"name\": \"CODEX_1_AUTH_JSON\", \"valueFrom\": \"${ARN}\" }"
+fi
+
+if [[ -n "$CODEX_1_ACCESS_TOKEN" ]]; then
+    ARN="$(put_secret agentos/codex-1-access-token "$CODEX_1_ACCESS_TOKEN")"
+    EXTRA_SECRETS="${EXTRA_SECRETS}, { \"name\": \"CODEX_1_ACCESS_TOKEN\", \"valueFrom\": \"${ARN}\" }"
+fi
 echo -e "${DIM}Secrets stored under agentos/*${NC}"
 
 # ---------------------------------------------------------------------------
@@ -419,8 +432,8 @@ PLACEHOLDER_URL="https://${SERVICE_NAME}.ecs.${REGION}.on.aws"
 AGENTOS_URL_VALUE="${AGENTOS_URL:-$PLACEHOLDER_URL}"
 
 EXTRA_ENV=', { "name": "SANDBOX_PROVIDER", "value": "agentcore" }'
-# app/sandbox.py requires these at import once sandboxes are enabled.
-for key in AGENTCORE_RUNTIME_ARN AGENTCORE_CHECKPOINT_BUCKET AGENTCORE_CHECKPOINT_PREFIX; do
+# Forward the reporting channel and configured AgentCore runtime.
+for key in AGENTOS_PROACTIVE_CHANNEL AGENTCORE_RUNTIME_ARN AGENTCORE_CHECKPOINT_BUCKET AGENTCORE_CHECKPOINT_PREFIX; do
     if [[ -n "${!key:-}" ]]; then
         EXTRA_ENV="${EXTRA_ENV}, { \"name\": \"${key}\", \"value\": \"${!key}\" }"
     fi
@@ -635,26 +648,6 @@ elif [[ -n "$AUTH_REQUIRES_JWT" ]]; then
     echo -e "${DIM}you add JWT_VERIFICATION_KEY or JWT_JWKS_FILE to ${ENV_FILE:-.env.production} and run ./scripts/aws/env-sync.sh.${NC}"
 fi
 
-# MCP OAuth — claude.ai and ChatGPT (web) connect over OAuth only, and the
-# consent page is gated by MCP_CONNECT_SECRET, so the user must create the secret manually.
-# We generate a secret on behalf of the user when the env file doesn't have one.
-# It lands in Secrets Manager and rides into the correcting revision below —
-# appended to EXTRA_SECRETS here, before roll_task_def_revision first runs,
-# so the wedge-guard re-roll at the end of the script carries it too.
-if [[ -z "$MCP_CONNECT_SECRET" && -n "$APP_URL" ]]; then
-    MCP_CONNECT_SECRET="$(openssl rand -base64 32)"
-    export MCP_CONNECT_SECRET
-    ENV_FILE="${ENV_FILE:-.env.production}"
-    [[ -f "$ENV_FILE" ]] || : > "$ENV_FILE"
-    persist_env_var MCP_CONNECT_SECRET "$MCP_CONNECT_SECRET" "$ENV_FILE"
-    echo -e "${DIM}Generated MCP_CONNECT_SECRET -> ${ENV_FILE} + Secrets Manager (shown in the summary below)${NC}"
-fi
-if [[ -n "$MCP_CONNECT_SECRET" ]]; then
-    MCP_CONNECT_SECRET_ARN="$(put_secret agentos/mcp-connect-secret "$MCP_CONNECT_SECRET")"
-    EXTRA_SECRETS="${EXTRA_SECRETS}, { \"name\": \"MCP_CONNECT_SECRET\", \"valueFrom\": \"${MCP_CONNECT_SECRET_ARN}\" }"
-    NEEDS_REVISION=1
-fi
-
 if [[ -n "$APP_URL" && "$APP_URL" != "$AGENTOS_URL_VALUE" ]]; then
     echo -e "${DIM}Baking the real service URL into AGENTOS_URL (generated per service)${NC}"
     AGENTOS_URL_VALUE="$APP_URL"
@@ -767,11 +760,10 @@ echo -e "${DIM}Watch rollout:  aws ecs monitor-express-gateway-service --region 
 echo -e "${DIM}Logs:           aws logs tail /ecs/agent-os --region ${REGION} --follow${NC}"
 echo -e "${DIM}Sync env vars:  ./scripts/aws/env-sync.sh${NC}"
 [[ -n "$APP_URL" ]] && echo -e "${DIM}Connect apps:   uvx agno connect --url ${APP_URL}${NC}"
-if [[ -n "$APP_URL" && -n "$MCP_CONNECT_SECRET" ]]; then
+if [[ -n "$APP_URL" ]]; then
     echo -e "${DIM}Chat apps:      add ${APP_URL}/mcp as a custom connector in claude.ai / ChatGPT${NC}"
     echo -e "${DIM}                (leave the optional OAuth client ID/secret fields empty).${NC}"
-    echo -e "${DIM}                Then click Connect and approve the consent page with this secret:${NC}"
-    echo -e "${BOLD}                ${MCP_CONNECT_SECRET}${NC}"
+    echo -e "${DIM}                Sign in with Agno and approve the connection.${NC}"
 fi
 echo -e "${DIM}Teardown:       ./scripts/aws/down.sh  (AWS bills idle resources — tear down what you don't use)${NC}"
 echo -e "${DIM}Cost:           ~\$70/mo Fargate (2 vCPU/4GB x86) + ~\$17-25/mo ALB (shared across up${NC}"

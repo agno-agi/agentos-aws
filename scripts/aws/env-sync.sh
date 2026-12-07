@@ -104,7 +104,7 @@ put_secret() {
 # Keys that must live in Secrets Manager rather than plain task-def env vars.
 is_secret_key() {
     case "$1" in
-        OPENAI_API_KEY|ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|GH_TOKEN|GITHUB_READ_TOKEN|DB_PASS|JWT_VERIFICATION_KEY|PARALLEL_API_KEY|SLACK_BOT_TOKEN|SLACK_SIGNING_SECRET|MCP_CONNECT_SECRET|AGENTOS_MCP_SIGNING_KEY) return 0 ;;
+        OPENAI_API_KEY|ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_1_OAUTH_TOKEN|CODEX_1_AUTH_JSON|CODEX_1_ACCESS_TOKEN|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|GH_TOKEN|GITHUB_READ_TOKEN|DB_PASS|JWT_VERIFICATION_KEY|PARALLEL_API_KEY|SLACK_BOT_TOKEN|SLACK_SIGNING_SECRET|AGENTOS_MCP_SIGNING_KEY) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -184,6 +184,11 @@ ${line}"
     current_value="${current_value%\'}"
 
     case "$current_key" in
+        MCP_CONNECT_SECRET)
+            current_key=""
+            current_value=""
+            continue
+            ;;
         SANDBOX_PROVIDER)
             # ECS has no Docker daemon, so only agentcore is valid there.
             if [[ "$current_value" != "agentcore" ]]; then
