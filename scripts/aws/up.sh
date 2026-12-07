@@ -25,8 +25,7 @@
 #    definition: 2 vCPU / 4 GB (family parity; the Express default is a
 #    much smaller 0.25 vCPU / 512 MiB).
 #
-#    Generates MCP_CONNECT_SECRET (chat-app OAuth) into the env file when
-#    missing, and pauses for JWT_VERIFICATION_KEY/JWT_JWKS_FILE when
+#    Pauses for JWT_VERIFICATION_KEY/JWT_JWKS_FILE when
 #    production auth would otherwise prevent the first deploy from serving.
 #
 #    Overrides: AWS_REGION (default: us-east-1)
@@ -433,8 +432,8 @@ PLACEHOLDER_URL="https://${SERVICE_NAME}.ecs.${REGION}.on.aws"
 AGENTOS_URL_VALUE="${AGENTOS_URL:-$PLACEHOLDER_URL}"
 
 EXTRA_ENV=', { "name": "SANDBOX_PROVIDER", "value": "agentcore" }'
-# app/sandbox.py requires these at import once sandboxes are enabled.
-for key in AGENTCORE_RUNTIME_ARN AGENTCORE_CHECKPOINT_BUCKET AGENTCORE_CHECKPOINT_PREFIX; do
+# Forward the reporting channel and configured AgentCore runtime.
+for key in AGENTOS_PROACTIVE_CHANNEL AGENTCORE_RUNTIME_ARN AGENTCORE_CHECKPOINT_BUCKET AGENTCORE_CHECKPOINT_PREFIX; do
     if [[ -n "${!key:-}" ]]; then
         EXTRA_ENV="${EXTRA_ENV}, { \"name\": \"${key}\", \"value\": \"${!key}\" }"
     fi
@@ -647,26 +646,6 @@ elif [[ -n "$AUTH_REQUIRES_JWT" ]]; then
     echo ""
     echo -e "${DIM}Deploying without JWT auth config — the ECS task exits on boot and its ALB target never turns healthy until${NC}"
     echo -e "${DIM}you add JWT_VERIFICATION_KEY or JWT_JWKS_FILE to ${ENV_FILE:-.env.production} and run ./scripts/aws/env-sync.sh.${NC}"
-fi
-
-# MCP OAuth — claude.ai and ChatGPT (web) connect over OAuth only, and the
-# consent page is gated by MCP_CONNECT_SECRET, so the user must create the secret manually.
-# We generate a secret on behalf of the user when the env file doesn't have one.
-# It lands in Secrets Manager and rides into the correcting revision below —
-# appended to EXTRA_SECRETS here, before roll_task_def_revision first runs,
-# so the wedge-guard re-roll at the end of the script carries it too.
-if [[ -z "$MCP_CONNECT_SECRET" && -n "$APP_URL" ]]; then
-    MCP_CONNECT_SECRET="$(openssl rand -base64 32)"
-    export MCP_CONNECT_SECRET
-    ENV_FILE="${ENV_FILE:-.env.production}"
-    [[ -f "$ENV_FILE" ]] || : > "$ENV_FILE"
-    persist_env_var MCP_CONNECT_SECRET "$MCP_CONNECT_SECRET" "$ENV_FILE"
-    echo -e "${DIM}Generated MCP_CONNECT_SECRET -> ${ENV_FILE} + Secrets Manager${NC}"
-fi
-if [[ -n "$MCP_CONNECT_SECRET" ]]; then
-    MCP_CONNECT_SECRET_ARN="$(put_secret agentos/mcp-connect-secret "$MCP_CONNECT_SECRET")"
-    EXTRA_SECRETS="${EXTRA_SECRETS}, { \"name\": \"MCP_CONNECT_SECRET\", \"valueFrom\": \"${MCP_CONNECT_SECRET_ARN}\" }"
-    NEEDS_REVISION=1
 fi
 
 if [[ -n "$APP_URL" && "$APP_URL" != "$AGENTOS_URL_VALUE" ]]; then
