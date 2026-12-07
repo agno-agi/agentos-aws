@@ -405,6 +405,20 @@ if [[ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]]; then
     ARN="$(put_secret agentos/claude-code-oauth-token "$CLAUDE_CODE_OAUTH_TOKEN")"
     EXTRA_SECRETS="${EXTRA_SECRETS}, { \"name\": \"CLAUDE_CODE_OAUTH_TOKEN\", \"valueFrom\": \"${ARN}\" }"
 fi
+if [[ -n "$CLAUDE_1_OAUTH_TOKEN" ]]; then
+    ARN="$(put_secret agentos/claude-1-oauth-token "$CLAUDE_1_OAUTH_TOKEN")"
+    EXTRA_SECRETS="${EXTRA_SECRETS}, { \"name\": \"CLAUDE_1_OAUTH_TOKEN\", \"valueFrom\": \"${ARN}\" }"
+fi
+
+if [[ -n "$CODEX_1_AUTH_JSON" ]]; then
+    ARN="$(put_secret agentos/codex-1-auth-json "$CODEX_1_AUTH_JSON")"
+    EXTRA_SECRETS="${EXTRA_SECRETS}, { \"name\": \"CODEX_1_AUTH_JSON\", \"valueFrom\": \"${ARN}\" }"
+fi
+
+if [[ -n "$CODEX_1_ACCESS_TOKEN" ]]; then
+    ARN="$(put_secret agentos/codex-1-access-token "$CODEX_1_ACCESS_TOKEN")"
+    EXTRA_SECRETS="${EXTRA_SECRETS}, { \"name\": \"CODEX_1_ACCESS_TOKEN\", \"valueFrom\": \"${ARN}\" }"
+fi
 echo -e "${DIM}Secrets stored under agentos/*${NC}"
 
 # ---------------------------------------------------------------------------
@@ -647,7 +661,7 @@ if [[ -z "$MCP_CONNECT_SECRET" && -n "$APP_URL" ]]; then
     ENV_FILE="${ENV_FILE:-.env.production}"
     [[ -f "$ENV_FILE" ]] || : > "$ENV_FILE"
     persist_env_var MCP_CONNECT_SECRET "$MCP_CONNECT_SECRET" "$ENV_FILE"
-    echo -e "${DIM}Generated MCP_CONNECT_SECRET -> ${ENV_FILE} + Secrets Manager (shown in the summary below)${NC}"
+    echo -e "${DIM}Generated MCP_CONNECT_SECRET -> ${ENV_FILE} + Secrets Manager${NC}"
 fi
 if [[ -n "$MCP_CONNECT_SECRET" ]]; then
     MCP_CONNECT_SECRET_ARN="$(put_secret agentos/mcp-connect-secret "$MCP_CONNECT_SECRET")"
@@ -767,11 +781,10 @@ echo -e "${DIM}Watch rollout:  aws ecs monitor-express-gateway-service --region 
 echo -e "${DIM}Logs:           aws logs tail /ecs/agent-os --region ${REGION} --follow${NC}"
 echo -e "${DIM}Sync env vars:  ./scripts/aws/env-sync.sh${NC}"
 [[ -n "$APP_URL" ]] && echo -e "${DIM}Connect apps:   uvx agno connect --url ${APP_URL}${NC}"
-if [[ -n "$APP_URL" && -n "$MCP_CONNECT_SECRET" ]]; then
+if [[ -n "$APP_URL" ]]; then
     echo -e "${DIM}Chat apps:      add ${APP_URL}/mcp as a custom connector in claude.ai / ChatGPT${NC}"
     echo -e "${DIM}                (leave the optional OAuth client ID/secret fields empty).${NC}"
-    echo -e "${DIM}                Then click Connect and approve the consent page with this secret:${NC}"
-    echo -e "${BOLD}                ${MCP_CONNECT_SECRET}${NC}"
+    echo -e "${DIM}                Sign in with Agno and approve the connection.${NC}"
 fi
 echo -e "${DIM}Teardown:       ./scripts/aws/down.sh  (AWS bills idle resources — tear down what you don't use)${NC}"
 echo -e "${DIM}Cost:           ~\$70/mo Fargate (2 vCPU/4GB x86) + ~\$17-25/mo ALB (shared across up${NC}"
