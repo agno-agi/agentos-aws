@@ -1,6 +1,6 @@
 ---
 name: deploy-platform
-description: Deploy this AgentOS to AWS ECS Express Mode, turn on sign-in and check the live platform. Use when the person wants the platform live or in production, wants to redeploy or update what is deployed, or wants a production setting or credential changed.
+description: Deploy this AgentOS to AWS ECS Express Mode, configure the public URL for scheduling and MCP sign-in, and check the live platform. Use when the person wants the platform live or in production, wants to redeploy or update what is deployed, or wants a production setting or credential changed.
 ---
 
 # Deploy the platform on AWS ECS Express Mode
@@ -82,7 +82,8 @@ from the OS Settings page) and copies the public verification key.
 Paste the full public PEM at the prompt or save the quoted multiline `JWT_VERIFICATION_KEY`
 in `.env.production` and run `./scripts/aws/env-sync.sh`.
 
-Ensure `AGENTOS_URL` is the public HTTPS URL used by the scheduler and MCP OAuth.
+Check that `AGENTOS_URL` is the AWS ECS service’s public HTTPS URL without a trailing slash.
+The scheduler and MCP sign-in use this URL.
 Check how this provider clears remote variables; removing a local line may not
 remove the saved value. Database credential rotation is separate from updating
 API settings. Disable a sandbox by setting `SANDBOX_ENABLED = False` in `app/sandbox.py` and
